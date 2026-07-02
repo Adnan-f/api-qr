@@ -91,14 +91,24 @@ public class QrService : IQrService
         GenerateQrRequest request,
         CancellationToken cancellationToken = default)
     {
+        var owner = await _db.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == request.UserId, cancellationToken);
+
+        if (owner is null)
+        {
+            throw new KeyNotFoundException($"User with id {request.UserId} was not found.");
+        }
+
         var expiresInDays = request.ExpiresInDays ?? 30;
         var issuedAt = DateTime.UtcNow;
         var expiresAt = issuedAt.AddDays(expiresInDays);
-        var usernameHash = _hashService.ComputeSha256(request.Username);
+        var usernameHash = _hashService.ComputeSha256(owner.Username);
 
         var record = new QrRecord
         {
-            OwnerUsername = request.Username,
+            OwnerUserId = owner.Id,
+            OwnerUsername = owner.Username,
             UsernameHash = usernameHash,
             IssuedAt = issuedAt,
             ExpiresAt = expiresAt,
@@ -108,6 +118,12 @@ public class QrService : IQrService
         _db.QrRecords.Add(record);
         await _db.SaveChangesAsync(cancellationToken);
 
-        return new GenerateQrResponse(record.Id, usernameHash, issuedAt, expiresAt);
+        return new GenerateQrResponse(
+            record.Id,
+            owner.Id,
+            owner.Username,
+            usernameHash,
+            issuedAt,
+            expiresAt);
     }
 }

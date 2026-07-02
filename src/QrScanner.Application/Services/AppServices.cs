@@ -130,14 +130,29 @@ public class UserService : IUserService
         return await _db.Users
             .AsNoTracking()
             .OrderBy(u => u.Username)
-            .Select(u => new UserDto(u.Id, u.Username, u.Role, u.CreatedAt))
+            .Select(u => new UserDto(
+                u.Id,
+                u.Username,
+                u.Role,
+                u.CreatedAt,
+                u.QrRecords.Count))
             .ToListAsync(cancellationToken);
     }
 
     public async Task<UserDto?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
     {
-        var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
-        return user is null ? null : new UserDto(user.Id, user.Username, user.Role, user.CreatedAt);
+        var user = await _db.Users
+            .AsNoTracking()
+            .Where(u => u.Id == id)
+            .Select(u => new UserDto(
+                u.Id,
+                u.Username,
+                u.Role,
+                u.CreatedAt,
+                u.QrRecords.Count))
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return user;
     }
 
     public async Task<UserDto> CreateAsync(CreateUserRequest request, CancellationToken cancellationToken = default)
@@ -158,7 +173,7 @@ public class UserService : IUserService
         _db.Users.Add(user);
         await _db.SaveChangesAsync(cancellationToken);
 
-        return new UserDto(user.Id, user.Username, user.Role, user.CreatedAt);
+        return new UserDto(user.Id, user.Username, user.Role, user.CreatedAt, 0);
     }
 
     public async Task<UserDto?> UpdateAsync(int id, UpdateUserRequest request, CancellationToken cancellationToken = default)
@@ -180,7 +195,7 @@ public class UserService : IUserService
         }
 
         await _db.SaveChangesAsync(cancellationToken);
-        return new UserDto(user.Id, user.Username, user.Role, user.CreatedAt);
+        return await GetByIdAsync(id, cancellationToken);
     }
 
     public async Task<bool> DeleteAsync(int id, CancellationToken cancellationToken = default)

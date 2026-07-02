@@ -40,6 +40,9 @@ namespace QrScanner.Infrastructure.Migrations
                     b.Property<DateTime>("IssuedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("OwnerUserId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("OwnerUsername")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -54,6 +57,8 @@ namespace QrScanner.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("OwnerUserId");
 
                     b.HasIndex("OwnerUsername");
 
@@ -166,6 +171,17 @@ namespace QrScanner.Infrastructure.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("QrScanner.Domain.Entities.QrRecord", b =>
+                {
+                    b.HasOne("QrScanner.Domain.Entities.User", "OwnerUser")
+                        .WithMany("QrRecords")
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("OwnerUser");
+                });
+
             modelBuilder.Entity("QrScanner.Domain.Entities.RefreshToken", b =>
                 {
                     b.HasOne("QrScanner.Domain.Entities.User", "User")
@@ -202,6 +218,8 @@ namespace QrScanner.Infrastructure.Migrations
 
             modelBuilder.Entity("QrScanner.Domain.Entities.User", b =>
                 {
+                    b.Navigation("QrRecords");
+
                     b.Navigation("RefreshTokens");
 
                     b.Navigation("ScanHistories");

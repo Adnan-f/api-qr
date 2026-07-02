@@ -35,7 +35,7 @@ public class GenerateQrRequestValidator : AbstractValidator<GenerateQrRequest>
 {
     public GenerateQrRequestValidator()
     {
-        RuleFor(x => x.Username).NotEmpty().MaximumLength(100);
+        RuleFor(x => x.UserId).GreaterThan(0);
         RuleFor(x => x.ExpiresInDays).InclusiveBetween(1, 3650).When(x => x.ExpiresInDays.HasValue);
     }
 }

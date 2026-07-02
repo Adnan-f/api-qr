@@ -14,6 +14,7 @@ const state = {
   lastGenerated: null,
   historyPage: 1,
   activeTab: "dashboard",
+  cachedUsers: [],
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -67,7 +68,19 @@ async function parseResponse(res) {
 
 function apiErrorMessage(data, fallback) {
   if (!data) return fallback;
+  if (data.errors) {
+    const msgs = Object.entries(data.errors).flatMap(([field, arr]) =>
+      (Array.isArray(arr) ? arr : [arr]).map((m) => `${field}: ${m}`)
+    );
+    if (msgs.length) return msgs.join("; ");
+  }
   return data.detail || data.title || data.message || fallback;
+}
+
+const ROLE_VALUES = { Admin: 0, Agent: 1, 0: 0, 1: 1 };
+
+function parseRole(role) {
+  return ROLE_VALUES[role] ?? role;
 }
 
 async function api(path, options = {}) {
@@ -150,6 +163,7 @@ function switchTab(tab) {
 
   if (tab === "dashboard") loadDashboard();
   else if (tab === "history") loadHistory();
+  else if (tab === "qr" && isAdmin()) loadUserOptions();
   else if (tab === "users" && isAdmin()) loadUsers();
   else if (tab === "auth") renderSessionDetails();
 }
@@ -160,6 +174,7 @@ function showConsole() {
   renderSession();
   applyRoleVisibility();
   switchTab(state.activeTab);
+  if (isAdmin()) loadUserOptions();
 }
 
 function showLogin() {
@@ -228,19 +243,21 @@ async function generateQr(e) {
   hide($("#generate-error"));
   hide($("#generate-result"));
   try {
-    const username = $("#gen-username").value.trim();
+    const userId = Number($("#gen-user-id").value);
+    if (!userId) throw new Error("Select a user to generate a QR code for.");
     const expiresInDays = Number($("#gen-expires").value) || 30;
     const { data } = await api("/api/qr/generate", {
       method: "POST",
-      body: JSON.stringify({ username, expiresInDays }),
+      body: JSON.stringify({ userId, expiresInDays }),
     });
-    state.lastGenerated = { ...data, ownerUsername: username };
+    state.lastGenerated = data;
     const resultEl = $("#generate-result");
     resultEl.textContent = JSON.stringify(data, null, 2);
     show(resultEl);
     $("#verify-id").value = data.id;
     $("#verify-hash").value = data.hash;
-    showAlert("QR generated — verify form pre-filled.", "success");
+    showAlert(`QR generated for ${data.ownerUsername} — verify form pre-filled.`, "success");
+    if (state.activeTab === "users") loadUsers();
   } catch (err) {
     $("#generate-error").textContent = err.message;
     show($("#generate-error"));
@@ -315,11 +332,29 @@ async function loadHistory(page = state.historyPage) {
 
 // ── Users ──────────────────────────────────────────────────────────────────
 
+async function loadUserOptions() {
+  const select = $("#gen-user-id");
+  if (!select) return;
+  try {
+    const { data } = await api("/api/users");
+    state.cachedUsers = data;
+    if (!data.length) {
+      select.innerHTML = '<option value="">No users — create one in Users tab first</option>';
+      return;
+    }
+    select.innerHTML = data.map((u) =>
+      `<option value="${u.id}">${escapeHtml(u.username)} (${ROLES[u.role] ?? u.role}) — ${u.qrCodeCount} QR</option>`
+    ).join("");
+  } catch (err) {
+    select.innerHTML = `<option value="">${escapeHtml(err.message)}</option>`;
+  }
+}
+
 function renderUsers(users) {
   $("#user-count").textContent = users.length;
   const tbody = $("#users-tbody");
   if (!users.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="empty">No users yet.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="empty">No users yet.</td></tr>';
     return;
   }
   tbody.innerHTML = users.map((u) => `
@@ -327,12 +362,13 @@ function renderUsers(users) {
       <td>${u.id}</td>
       <td>${escapeHtml(u.username)}</td>
       <td>${formatRole(u.role)}</td>
+      <td>${u.qrCodeCount ?? 0}</td>
       <td>${formatDate(u.createdAt)}</td>
       <td>
         <div class="row-actions">
           <button type="button" class="btn btn-secondary btn-sm" data-action="view" data-id="${u.id}">View</button>
           <button type="button" class="btn btn-secondary btn-sm" data-action="edit" data-id="${u.id}">Edit</button>
-          <button type="button" class="btn btn-danger btn-sm" data-action="delete" data-id="${u.id}" data-username="${escapeAttr(u.username)}">Delete</button>
+          <button type="button" class="btn btn-danger btn-sm" data-action="delete" data-id="${u.id}" data-username="${escapeAttr(u.username)}" data-qrcount="${u.qrCodeCount ?? 0}">Delete</button>
         </div>
       </td>
     </tr>`).join("");
@@ -340,12 +376,14 @@ function renderUsers(users) {
 
 async function loadUsers() {
   const tbody = $("#users-tbody");
-  tbody.innerHTML = '<tr><td colspan="5" class="empty">Loading…</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="6" class="empty">Loading…</td></tr>';
   try {
     const { data } = await api("/api/users");
+    state.cachedUsers = data;
     renderUsers(data);
+    if (isAdmin()) await loadUserOptions();
   } catch (err) {
-    tbody.innerHTML = `<tr><td colspan="5" class="empty">${escapeHtml(err.message)}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="empty">${escapeHtml(err.message)}</td></tr>`;
   }
 }
 
@@ -401,6 +439,8 @@ async function saveUser(e) {
       showAlert("User updated (password re-hashed if changed).", "success");
     } else {
       const username = $("#form-username").value.trim();
+      if (!username) throw new Error("Username is required.");
+      if (password.length < 6) throw new Error("Password must be at least 6 characters.");
       await api("/api/users", {
         method: "POST",
         body: JSON.stringify({ username, password, role }),
@@ -415,11 +455,15 @@ async function saveUser(e) {
   }
 }
 
-function openDeleteModal(id, username) {
+function openDeleteModal(id, username, qrCount) {
   state.deletingId = id;
   $("#delete-id").textContent = id;
   $("#delete-username").textContent = username;
   hide($("#delete-error"));
+  const warnings = [];
+  if (Number(qrCount) > 0) warnings.push(`Has ${qrCount} linked QR code(s).`);
+  warnings.push("Users with scan history may also fail to delete.");
+  $("#delete-warning").textContent = warnings.join(" ");
   $("#delete-modal").showModal();
 }
 
@@ -511,7 +555,7 @@ $("#users-tbody").addEventListener("click", async (e) => {
   const resultEl = $("#get-by-id-result");
 
   if (action === "edit") openEditModal(id);
-  else if (action === "delete") openDeleteModal(id, btn.dataset.username);
+  else if (action === "delete") openDeleteModal(id, btn.dataset.username, btn.dataset.qrcount);
   else if (action === "view") {
     $("#get-id").value = id;
     try {

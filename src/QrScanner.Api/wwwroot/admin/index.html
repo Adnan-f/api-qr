@@ -94,11 +94,13 @@
         <div class="grid-2">
           <div class="card">
             <h2>Generate QR <span class="endpoint-tag admin-only-tag">POST /api/qr/generate</span></h2>
-            <p class="field-hint block-hint">Creates a <code>QrRecord</code> with SHA256 hash of owner username (not a login user).</p>
+            <p class="field-hint block-hint">Each QR is linked to a registered user. Hash = SHA256 of that user's username.</p>
             <form id="generate-form">
               <label>
-                Owner username
-                <input type="text" id="gen-username" placeholder="john.doe" required />
+                Owner user
+                <select id="gen-user-id" required>
+                  <option value="">Loading users…</option>
+                </select>
               </label>
               <label>
                 Expires in days
@@ -197,7 +199,7 @@
 
         <div class="card">
           <h2>Users <span class="endpoint-tag">GET /api/users</span> <span id="user-count" class="badge">0</span></h2>
-          <p class="field-hint block-hint">Login accounts use BCrypt password hashes. Separate from QR owner usernames.</p>
+          <p class="field-hint block-hint">Login accounts (BCrypt). QR codes are generated for these users.</p>
           <div class="table-wrap">
             <table>
               <thead>
@@ -205,12 +207,13 @@
                   <th>ID</th>
                   <th>Username</th>
                   <th>Role</th>
+                  <th>QR codes</th>
                   <th>Created</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody id="users-tbody">
-                <tr><td colspan="5" class="empty">Loading…</td></tr>
+                <tr><td colspan="6" class="empty">Loading…</td></tr>
               </tbody>
             </table>
           </div>
@@ -311,7 +314,7 @@
       </header>
       <div class="modal-body">
         <p>Delete user <strong id="delete-username"></strong> (ID <span id="delete-id"></span>)?</p>
-        <p class="field-hint">Users with scan history may fail to delete (FK restrict).</p>
+        <p class="field-hint" id="delete-warning"></p>
         <div id="delete-error" class="alert alert-error hidden"></div>
       </div>
       <footer class="modal-footer">

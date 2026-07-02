@@ -106,8 +106,19 @@ public class QrVerificationServiceTests : IDisposable
 
     private async Task<QrRecord> SeedQrRecord(string username, string hash, DateTime expiresAt)
     {
+        var owner = new User
+        {
+            Username = username,
+            PasswordHash = "hash",
+            Role = UserRole.Agent,
+            CreatedAt = DateTime.UtcNow
+        };
+        _db.Users.Add(owner);
+        await _db.SaveChangesAsync();
+
         var record = new QrRecord
         {
+            OwnerUserId = owner.Id,
             OwnerUsername = username,
             UsernameHash = hash,
             IssuedAt = DateTime.UtcNow.AddDays(-1),

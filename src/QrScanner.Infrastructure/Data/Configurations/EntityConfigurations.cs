@@ -26,6 +26,12 @@ public class QrRecordConfiguration : IEntityTypeConfiguration<QrRecord>
         builder.Property(q => q.UsernameHash).HasMaxLength(128).IsRequired();
         builder.Property(q => q.DeviceInfo).HasMaxLength(500);
         builder.HasIndex(q => q.OwnerUsername);
+        builder.HasIndex(q => q.OwnerUserId);
+
+        builder.HasOne(q => q.OwnerUser)
+            .WithMany(u => u.QrRecords)
+            .HasForeignKey(q => q.OwnerUserId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 

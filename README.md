@@ -86,7 +86,7 @@ Save the `accessToken` from the response.
 curl -s -X POST http://localhost:5000/api/qr/generate \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
-  -d '{"username":"john.doe","expiresInDays":30}'
+  -d '{"userId":2,"expiresInDays":30}'
 ```
 
 Returns `{ "id": 1, "hash": "..." }` — encode both into the 3D QR code.
