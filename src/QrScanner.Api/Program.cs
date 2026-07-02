@@ -105,8 +105,11 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors();
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
+app.MapGet("/admin", () => Results.Redirect("/admin/index.html"));
 app.MapControllers();
 
 using (var scope = app.Services.CreateScope())

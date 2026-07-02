@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QrScanner — API Test Console</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Login -->
+    <section id="login-view" class="view">
+      <div class="card login-card">
+        <h1>API Test Console</h1>
+        <p class="subtitle">Sign in to exercise all backend endpoints from the browser.</p>
+        <form id="login-form">
+          <label>
+            Username
+            <input type="text" id="login-username" autocomplete="username" required />
+          </label>
+          <label>
+            Password
+            <input type="password" id="login-password" autocomplete="current-password" required />
+          </label>
+          <button type="submit" class="btn btn-primary">Sign in</button>
+        </form>
+        <p class="hint">
+          Admin: <code>admin</code> / <code>Admin123!</code> — full access<br />
+          Agent: <code>agent</code> / <code>Agent123!</code> — verify, dashboard, history, auth
+        </p>
+        <div id="login-error" class="alert alert-error hidden"></div>
+      </div>
+    </section>
+
+    <!-- Main console -->
+    <section id="console-view" class="view hidden">
+      <header class="topbar">
+        <div>
+          <h1>API Test Console</h1>
+          <p class="subtitle">Full backend coverage — users, QR, scans, dashboard, auth</p>
+        </div>
+        <div class="topbar-actions">
+          <span id="session-info" class="session-info"></span>
+          <button type="button" id="logout-btn" class="btn btn-secondary">Logout</button>
+        </div>
+      </header>
+
+      <div id="global-alert" class="alert hidden"></div>
+
+      <nav class="tabs" id="tabs">
+        <button type="button" class="tab active" data-tab="dashboard">Dashboard</button>
+        <button type="button" class="tab" data-tab="qr">QR</button>
+        <button type="button" class="tab" data-tab="history">History</button>
+        <button type="button" class="tab tab-admin" data-tab="users">Users</button>
+        <button type="button" class="tab" data-tab="auth">Auth</button>
+      </nav>
+
+      <!-- Dashboard -->
+      <div id="panel-dashboard" class="panel active">
+        <div class="toolbar">
+          <button type="button" id="dashboard-refresh" class="btn btn-secondary">Refresh</button>
+        </div>
+        <div class="stats-grid" id="stats-grid">
+          <div class="stat-card"><span class="stat-label">Total scans</span><span class="stat-value" id="stat-total">—</span></div>
+          <div class="stat-card stat-valid"><span class="stat-label">Valid</span><span class="stat-value" id="stat-valid">—</span></div>
+          <div class="stat-card stat-invalid"><span class="stat-label">Invalid</span><span class="stat-value" id="stat-invalid">—</span></div>
+          <div class="stat-card stat-expired"><span class="stat-label">Expired</span><span class="stat-value" id="stat-expired">—</span></div>
+        </div>
+        <div class="card">
+          <h2>Recent scans <span class="endpoint-tag">GET /api/dashboard/recent-scans</span></h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>QR ID</th>
+                  <th>Status</th>
+                  <th>Scanned by</th>
+                  <th>Owner</th>
+                  <th>Device</th>
+                  <th>Date</th>
+                </tr>
+              </thead>
+              <tbody id="recent-scans-tbody">
+                <tr><td colspan="7" class="empty">Loading…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- QR -->
+      <div id="panel-qr" class="panel">
+        <div class="grid-2">
+          <div class="card">
+            <h2>Generate QR <span class="endpoint-tag admin-only-tag">POST /api/qr/generate</span></h2>
+            <p class="field-hint block-hint">Creates a <code>QrRecord</code> with SHA256 hash of owner username (not a login user).</p>
+            <form id="generate-form">
+              <label>
+                Owner username
+                <input type="text" id="gen-username" placeholder="john.doe" required />
+              </label>
+              <label>
+                Expires in days
+                <input type="number" id="gen-expires" value="30" min="1" max="3650" />
+              </label>
+              <button type="submit" class="btn btn-primary tab-admin-action">Generate</button>
+            </form>
+            <div id="generate-error" class="alert alert-error hidden"></div>
+            <pre id="generate-result" class="code-block hidden"></pre>
+          </div>
+
+          <div class="card">
+            <h2>Verify QR <span class="endpoint-tag">POST /api/qr/verify</span></h2>
+            <p class="field-hint block-hint">Logs scan to <code>ScanHistory</code> linked to your logged-in user.</p>
+            <form id="verify-form">
+              <label>
+                QR record ID
+                <input type="number" id="verify-id" min="1" required />
+              </label>
+              <label>
+                Hash (SHA256 of owner username)
+                <input type="text" id="verify-hash" required />
+              </label>
+              <label>
+                Device info
+                <input type="text" id="verify-device" placeholder="Pixel 8" />
+              </label>
+              <div class="toolbar">
+                <button type="submit" class="btn btn-primary">Verify</button>
+                <button type="button" id="verify-use-generated" class="btn btn-secondary">Use last generated</button>
+                <button type="button" id="verify-bad-hash" class="btn btn-secondary">Test bad hash</button>
+              </div>
+            </form>
+            <div id="verify-error" class="alert alert-error hidden"></div>
+            <pre id="verify-result" class="code-block hidden"></pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- History -->
+      <div id="panel-history" class="panel">
+        <div class="card">
+          <h2>Scan history <span class="endpoint-tag">GET /api/history</span></h2>
+          <form id="history-filter-form" class="inline-form">
+            <label>
+              Status
+              <select id="history-status">
+                <option value="">All</option>
+                <option value="Valide">Valide</option>
+                <option value="Invalide">Invalide</option>
+                <option value="Expire">Expire</option>
+              </select>
+            </label>
+            <label>
+              Search
+              <input type="text" id="history-search" placeholder="username or QR id" />
+            </label>
+            <label>
+              Page size
+              <input type="number" id="history-page-size" value="20" min="1" max="100" />
+            </label>
+            <button type="submit" class="btn btn-secondary">Search</button>
+          </form>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>QR ID</th>
+                  <th>Status</th>
+                  <th>Scanned by</th>
+                  <th>Owner</th>
+                  <th>Device</th>
+                  <th>Date</th>
+                </tr>
+              </thead>
+              <tbody id="history-tbody">
+                <tr><td colspan="7" class="empty">Loading…</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <button type="button" id="history-prev" class="btn btn-secondary btn-sm" disabled>Previous</button>
+            <span id="history-page-info" class="page-info">Page 1</span>
+            <button type="button" id="history-next" class="btn btn-secondary btn-sm" disabled>Next</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Users -->
+      <div id="panel-users" class="panel">
+        <div class="toolbar">
+          <button type="button" id="refresh-btn" class="btn btn-secondary">Refresh list</button>
+          <button type="button" id="create-btn" class="btn btn-primary">+ Create user</button>
+        </div>
+
+        <div class="card">
+          <h2>Users <span class="endpoint-tag">GET /api/users</span> <span id="user-count" class="badge">0</span></h2>
+          <p class="field-hint block-hint">Login accounts use BCrypt password hashes. Separate from QR owner usernames.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Username</th>
+                  <th>Role</th>
+                  <th>Created</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="users-tbody">
+                <tr><td colspan="5" class="empty">Loading…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Get user by ID <span class="endpoint-tag">GET /api/users/{id}</span></h2>
+          <form id="get-by-id-form" class="inline-form">
+            <label>
+              User ID
+              <input type="number" id="get-id" min="1" required />
+            </label>
+            <button type="submit" class="btn btn-secondary">Fetch</button>
+          </form>
+          <pre id="get-by-id-result" class="code-block hidden"></pre>
+        </div>
+
+        <div class="card">
+          <h2>Test BCrypt login</h2>
+          <p class="field-hint block-hint">Create or update a user above, then test login with their credentials (opens new session).</p>
+          <form id="test-login-form" class="inline-form">
+            <label>
+              Username
+              <input type="text" id="test-login-username" required />
+            </label>
+            <label>
+              Password
+              <input type="password" id="test-login-password" required />
+            </label>
+            <button type="submit" class="btn btn-secondary">POST /api/auth/login</button>
+          </form>
+          <pre id="test-login-result" class="code-block hidden"></pre>
+        </div>
+      </div>
+
+      <!-- Auth -->
+      <div id="panel-auth" class="panel">
+        <div class="grid-2">
+          <div class="card">
+            <h2>Current session <span class="endpoint-tag">POST /api/auth/login</span></h2>
+            <dl class="kv-list" id="session-details"></dl>
+          </div>
+          <div class="card">
+            <h2>Refresh token <span class="endpoint-tag">POST /api/auth/refresh</span></h2>
+            <p class="field-hint block-hint">Rotates refresh token and issues a new access token.</p>
+            <label>
+              Refresh token
+              <textarea id="refresh-token-input" rows="3" readonly></textarea>
+            </label>
+            <button type="button" id="refresh-btn-auth" class="btn btn-primary">Refresh session</button>
+            <div id="refresh-error" class="alert alert-error hidden"></div>
+            <pre id="refresh-result" class="code-block hidden"></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Create / Edit user modal -->
+  <dialog id="user-modal">
+    <form id="user-form" method="dialog">
+      <header class="modal-header">
+        <h2 id="modal-title">Create user</h2>
+        <button type="button" id="modal-close" class="icon-btn" aria-label="Close">&times;</button>
+      </header>
+      <div class="modal-body">
+        <div id="modal-error" class="alert alert-error hidden"></div>
+        <label id="username-field">
+          Username
+          <input type="text" id="form-username" maxlength="100" />
+        </label>
+        <label>
+          Password
+          <input type="password" id="form-password" minlength="6" />
+          <span id="password-hint" class="field-hint">Min. 6 characters</span>
+        </label>
+        <label>
+          Role
+          <select id="form-role" required>
+            <option value="Admin">Admin</option>
+            <option value="Agent" selected>Agent</option>
+          </select>
+        </label>
+      </div>
+      <footer class="modal-footer">
+        <button type="button" id="modal-cancel" class="btn btn-secondary">Cancel</button>
+        <button type="submit" id="modal-submit" class="btn btn-primary">Save</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Delete user modal -->
+  <dialog id="delete-modal">
+    <form id="delete-form" method="dialog">
+      <header class="modal-header">
+        <h2>Delete user</h2>
+        <button type="button" id="delete-close" class="icon-btn" aria-label="Close">&times;</button>
+      </header>
+      <div class="modal-body">
+        <p>Delete user <strong id="delete-username"></strong> (ID <span id="delete-id"></span>)?</p>
+        <p class="field-hint">Users with scan history may fail to delete (FK restrict).</p>
+        <div id="delete-error" class="alert alert-error hidden"></div>
+      </div>
+      <footer class="modal-footer">
+        <button type="button" id="delete-cancel" class="btn btn-secondary">Cancel</button>
+        <button type="submit" class="btn btn-danger">Delete</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

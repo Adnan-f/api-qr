@@ -22,6 +22,8 @@ dotnet run --project src/QrScanner.Api
 
 Swagger UI: http://localhost:5000/swagger (or the port shown in the console)
 
+**API test console:** http://localhost:5000/admin — browser UI to exercise all endpoints (users, QR generate/verify, dashboard, history, auth refresh). Sign in as `admin` for full access, or `agent` for verify/dashboard/history/auth.
+
 Default seeded users:
 
 | Username | Password   | Role  |
@@ -34,7 +36,7 @@ Default seeded users:
 ```
 QrScanner.sln
 src/
-  QrScanner.Api/            Controllers, Program.cs, middleware, Swagger, JWT
+  QrScanner.Api/            Controllers, Program.cs, middleware, Swagger, JWT, admin UI (wwwroot/admin)
   QrScanner.Application/    DTOs, services, FluentValidation
   QrScanner.Domain/         Entities, enums
   QrScanner.Infrastructure/ DbContext, EF configurations, migrations
